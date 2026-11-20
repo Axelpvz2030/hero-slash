@@ -9,8 +9,12 @@ public class GameManager : MonoBehaviour
 {
     public static GameManager Instance { get; private set; }
 
+    [Header("References")]
+    public DemonSpawner demonSpawner;
+
     [Header("UI Panels")]
     public GameObject mainMenuPanel;
+    public GameObject difficultyPanel;
     public GameObject gameOverPanel;
 
     [Header("HUD & Text")]
@@ -22,10 +26,13 @@ public class GameManager : MonoBehaviour
     public AudioClip gameOverSound;
 
     [Header("Game Over Settings")]
-    public float gameOverDelay = 0.5f; // Lets the puff particle finish playing
+    public float gameOverDelay = 0.5f;
 
     private AudioSource sfxSource;
     private static bool isRestarting = false;
+    private static float selectedMaxSpeedMultiplier = 2f; // Defaults to Normal (2)
+
+    private bool isLoadingScene = false;
     private float survivalTime = 0f;
     private bool isPlaying = false;
 
@@ -37,7 +44,7 @@ public class GameManager : MonoBehaviour
 
     void Start()
     {
-        if (gameOverPanel != null) gameOverPanel.SetActive(false);
+        ApplyDifficulty();
 
         if (isRestarting)
         {
@@ -46,9 +53,7 @@ public class GameManager : MonoBehaviour
         }
         else
         {
-            if (mainMenuPanel != null) mainMenuPanel.SetActive(true);
-            if (timerText != null) timerText.gameObject.SetActive(false);
-            Time.timeScale = 0f;
+            ShowMainMenu();
         }
     }
 
@@ -58,6 +63,56 @@ public class GameManager : MonoBehaviour
 
         survivalTime += Time.deltaTime;
         UpdateTimerUI();
+    }
+
+    private void ApplyDifficulty()
+    {
+        if (demonSpawner != null)
+        {
+            demonSpawner.maxSpeedMultiplier = selectedMaxSpeedMultiplier;
+        }
+    }
+
+    private void HideAllUI()
+    {
+        if (mainMenuPanel != null) mainMenuPanel.SetActive(false);
+        if (difficultyPanel != null) difficultyPanel.SetActive(false);
+        if (gameOverPanel != null) gameOverPanel.SetActive(false);
+        if (timerText != null) timerText.gameObject.SetActive(false);
+    }
+
+    public void ShowMainMenu()
+    {
+        isPlaying = false;
+        HideAllUI();
+        if (mainMenuPanel != null) mainMenuPanel.SetActive(true);
+        Time.timeScale = 0f;
+    }
+
+    public void OpenDifficultyMenu()
+    {
+        HideAllUI();
+        if (difficultyPanel != null) difficultyPanel.SetActive(true);
+    }
+
+    // Wire Easy = 1, Normal = 2, Hard = 3 in the Button OnClick() inspector
+    public void SetDifficulty(float maxSpeedMultiplier)
+    {
+        selectedMaxSpeedMultiplier = maxSpeedMultiplier;
+        ApplyDifficulty();
+        ShowMainMenu();
+    }
+
+    public void StartGame()
+    {
+        ApplyDifficulty();
+        survivalTime = 0f;
+        isPlaying = true;
+        UpdateTimerUI();
+
+        HideAllUI();
+        if (timerText != null) timerText.gameObject.SetActive(true);
+        Time.timeScale = 1f;
     }
 
     public void PlayPuffSound()
@@ -81,27 +136,14 @@ public class GameManager : MonoBehaviour
         timerText.text = FormatTime(survivalTime);
     }
 
-    public void StartGame()
-    {
-        survivalTime = 0f;
-        isPlaying = true;
-        UpdateTimerUI();
-
-        if (mainMenuPanel != null) mainMenuPanel.SetActive(false);
-        if (gameOverPanel != null) gameOverPanel.SetActive(false);
-        if (timerText != null) timerText.gameObject.SetActive(true);
-        Time.timeScale = 1f;
-    }
-
     public void TriggerGameOver()
     {
         isPlaying = false;
-
-        if (timerText != null) timerText.gameObject.SetActive(false);
+        HideAllUI();
 
         if (finalTimeText != null)
         {
-            finalTimeText.text = "TIME " + FormatTime(survivalTime);
+            finalTimeText.text = "TIME SURVIVED: " + FormatTime(survivalTime);
         }
 
         StartCoroutine(ShowGameOverRoutine());
@@ -121,21 +163,33 @@ public class GameManager : MonoBehaviour
 
     public void RestartGame()
     {
-        if (isRestarting) return;
+        if (isLoadingScene) return;
+        isLoadingScene = true;
         isRestarting = true;
-        StartCoroutine(RestartRoutine());
+        StartCoroutine(ReloadSceneRoutine());
     }
 
-    private IEnumerator RestartRoutine()
+    public void ReturnToMainMenu()
     {
+        if (isLoadingScene) return;
+        isLoadingScene = true;
+        isRestarting = false;
+        StartCoroutine(ReloadSceneRoutine());
+    }
+
+    private IEnumerator ReloadSceneRoutine()
+    {
+        HideAllUI();
+
         if (EventSystem.current != null)
         {
             EventSystem.current.SetSelectedGameObject(null);
+            EventSystem.current.enabled = false;
         }
 
         Time.timeScale = 1f;
         yield return null;
-        SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().buildIndex);
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
     public void QuitGame()
